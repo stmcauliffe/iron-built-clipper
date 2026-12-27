@@ -6,27 +6,43 @@ on:
   schedule:
     - cron: "30 11 * * *"
 
+permissions:
+  contents: read
+
 jobs:
   discover:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify repository files
+        run: |
+          echo "Repository root:"
+          pwd
+          echo "Files:"
+          ls -la
+          echo "Discovery folder:"
+          ls -la discovery
+          test -f discovery/trending.py
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Run discovery agent
+      - name: Run trend discovery
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: python discovery/trending.py
+        run: python ./discovery/trending.py
 
-      - name: Save results
+      - name: Save discovery results
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: trending-results
+          name: iron-built-trending-results
           path: data/trending.json
           if-no-files-found: warn
+          retention-days: 7
