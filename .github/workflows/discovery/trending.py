@@ -41,6 +41,8 @@ jobs:
   run: python analysis/rank_trends.py
 - name: Build content queue
   run: python analysis/build_content_queue.py
+- name: Generate motivational scripts
+  run: python production/generate_scripts.py
       - name: Save discovery results
         uses: actions/upload-artifact@v4
         if: always()
