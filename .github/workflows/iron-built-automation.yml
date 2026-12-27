@@ -1,5 +1,5 @@
 
-name: Iron Built Clipper - Trend Discovery
+name: Iron Built Clipper
 
 on:
   workflow_dispatch:
@@ -10,44 +10,57 @@ permissions:
   contents: read
 
 jobs:
-  discover:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Verify files
-        run: |
-          echo "Checking repository..."
-          pwd
-          ls -la
-          echo "Checking discovery folder..."
-          ls -la discovery
-          test -f discovery/trending.py
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      
       - name: Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Run trend discovery
+      - name: Verify project files
+        run: |
+          test -f discovery/trending.py
+          test -f analysis/rank_trends.py
+          test -f analysis/build_content_queue.py
+          test -f production/generate_scripts.py
+          test -f production/render_video.py
+          echo "All five project files found."
+
+      - name: Discover trending videos
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python discovery/trending.py
 
-      - name: Upload results
+      - name: Rank motivation trends
+        run: python analysis/rank_trends.py
+
+      - name: Build content queue
+        run: python analysis/build_content_queue.py
+
+      - name: Generate motivational scripts
+        run: python production/generate_scripts.py
+
+      - name: Render motivational videos
+        run: python production/render_video.py
+
+      - name: Upload Iron Built production results
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iron-built-trending-results
-          path: data/trending.json
+          name: iron-built-production-results
+          path: |
+            data/*.json
+            output/videos/
           if-no-files-found: warn
           retention-days: 7
