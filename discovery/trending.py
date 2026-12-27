@@ -23,8 +23,21 @@ def api_get(url, params):
         f"{url}?{query}",
         headers={"Accept": "application/json"}
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read())
+   
+def api_get(url, params):
+    query = urllib.parse.urlencode(params)
+    request = urllib.request.Request(f"{url}?{query}")
+
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    except urllib.error.HTTPError as error:
+        details = error.read().decode("utf-8", errors="replace")
+        print("YOUTUBE API ERROR:")
+        print(details)
+        raise
+
 
 def discover():
     published_after = (
