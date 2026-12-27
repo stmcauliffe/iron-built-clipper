@@ -1,0 +1,35 @@
+
+name: Iron Built - Trend Discovery
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 11 * * *"
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Get repository files
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Discover trending videos
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: python discovery/trending.py
+
+      - name: Save discovery results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iron-built-trending-results
+          path: data/trending.json
+          if-no-files-found: warn
+          retention-days: 7
