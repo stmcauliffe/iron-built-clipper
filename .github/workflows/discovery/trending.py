@@ -37,7 +37,8 @@ jobs:
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: python ./discovery/trending.py
-
+- name: Rank motivation trends
+  run: python analysis/rank_trends.py
       - name: Save discovery results
         uses: actions/upload-artifact@v4
         if: always()
