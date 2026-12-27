@@ -28,16 +28,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
 
-            - name: Diagnose repository structure
+      - name: Diagnose repository structure
         run: |
-          echo "Current directory:"
-          pwd
           echo "Repository root:"
+          pwd
           ls -la
-          echo "Discovery folder:"
-          ls -la discovery || true
           echo "Python files:"
           find . -name "*.py" -type f
+
       - name: Discover trending content
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -52,19 +50,19 @@ jobs:
       - name: Generate original scripts
         run: python production/generate_scripts.py
 
-      - name: Create Iron Built brand configuration
+      - name: Create brand configuration
         run: python production/create_brand_assets.py
 
       - name: Generate narration
         run: python production/generate_audio.py
 
-      - name: Generate timed captions
+      - name: Generate captions
         run: python production/generate_captions.py
 
       - name: Render vertical videos
         run: python production/render_video.py
 
-      - name: Run production quality checks
+      - name: Run quality checks
         if: always()
         run: |
           if [ -f data/video_scripts.json ] && \
@@ -76,7 +74,7 @@ jobs:
             echo "Quality check skipped: required files missing."
           fi
 
-      - name: Upload Iron Built production results
+      - name: Upload production results
         uses: actions/upload-artifact@v4
         if: always()
         with:
