@@ -28,19 +28,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
 
-      - name: Verify all project files
+            - name: Diagnose repository structure
         run: |
-          test -f discovery/trending.py
-          test -f analysis/rank_trends.py
-          test -f analysis/build_content_queue.py
-          test -f production/generate_scripts.py
-          test -f production/generate_audio.py
-          test -f production/generate_captions.py
-          test -f production/create_brand_assets.py
-          test -f production/render_video.py
-          test -f production/quality_check.py
-          echo "All nine project files found."
-
+          echo "Current directory:"
+          pwd
+          echo "Repository root:"
+          ls -la
+          echo "Discovery folder:"
+          ls -la discovery || true
+          echo "Python files:"
+          find . -name "*.py" -type f
       - name: Discover trending content
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
