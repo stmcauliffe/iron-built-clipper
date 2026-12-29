@@ -50,6 +50,12 @@ def generate_script(item):
         "source_reference": item.get("source_url", ""),
         "rights_status": "UNVERIFIED",
         "uses_original_narration": True,
+        "uses_third_party_footage": False,
+        "description": (
+            "A short story about persistence and pushing through adversity. "
+            "Follow Iron Built for more. #motivation #mindset #shorts"
+        ),
+        "tags": ["motivation", "never give up", "mindset", "iron built", "shorts"],
         "ready_for_production": False
     }
 

@@ -1,6 +1,7 @@
 
 import json
 import subprocess
+import textwrap
 import wave
 from pathlib import Path
 
@@ -9,6 +10,8 @@ AUDIO_MANIFEST = Path("data/audio_manifest.json")
 CAPTION_MANIFEST = Path("data/caption_manifest.json")
 BRAND_FILE = Path("data/brand_config.json")
 OUTPUT_DIR = Path("output/videos")
+TEXT_DIR = Path("output/tmp_text")
+FONT = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 
 
 def run(command):
@@ -32,6 +35,30 @@ def escape_filter_path(path):
     )
 
 
+def text_file(folder, name, text):
+    """Write overlay text to a file so FFmpeg never has to escape it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.txt"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def drawtext(path, color, size, y, box=False, enable=None):
+    parts = [
+        f"drawtext=fontfile='{escape_filter_path(FONT)}'",
+        f"textfile='{escape_filter_path(path)}'",
+        f"fontcolor={color}",
+        f"fontsize={size}",
+        "x=(w-text_w)/2",
+        f"y={y}",
+    ]
+    if box:
+        parts.append("box=1:boxcolor=black@0.35:boxborderw=18")
+    if enable:
+        parts.append(f"enable='{enable}'")
+    return ":".join(parts)
+
+
 def main():
     for path in [SCRIPTS, AUDIO_MANIFEST, CAPTION_MANIFEST, BRAND_FILE]:
         if not path.exists():
@@ -52,6 +79,7 @@ def main():
     background = brand["colors"]["background"]
     primary = brand["colors"]["primary"]
     accent = brand["colors"]["accent"]
+    secondary = brand["colors"].get("secondary", primary)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -76,39 +104,55 @@ def main():
             continue
 
         title = str(script.get("title", f"IRON BUILT {index}"))
-        safe_title = (
-            title.replace("\\", " ")
-            .replace(":", " ")
-            .replace("'", " ")
-            .replace("%", " ")
-            .replace(",", " ")
-            .replace("[", " ")
-            .replace("]", " ")
-            .replace(";", " ")
-        )
-
         output_file = OUTPUT_DIR / f"iron_built_{index}.mp4"
         subtitle_path = escape_filter_path(caption_file)
+        text_dir = TEXT_DIR / str(index)
 
-        drawtext = (
-            f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/"
-            f"DejaVuSans-Bold.ttf:"
-            f"text='IRON BUILT':"
-            f"fontcolor={accent}:fontsize=54:"
-            f"x=(w-text_w)/2:y=150,"
-            f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/"
-            f"DejaVuSans-Bold.ttf:"
-            f"text='{safe_title}':"
-            f"fontcolor={primary}:fontsize=48:"
-            f"x=(w-text_w)/2:y=280:"
-            f"box=1:boxcolor=black@0.35:boxborderw=24,"
+        filters = [
+            drawtext(text_file(text_dir, "brand", brand.get("name", "IRON BUILT")),
+                     accent, 64, "150"),
+        ]
+
+        # Title, wrapped so it never runs off the screen.
+        title_lines = textwrap.wrap(title, width=26)[:4]
+        for line_number, line in enumerate(title_lines):
+            filters.append(drawtext(
+                text_file(text_dir, f"title_{line_number}", line),
+                primary, 56, str(270 + line_number * 78),
+                box=True,
+            ))
+
+        # Scene overlays (from the script's scene_plan), evenly timed.
+        scenes = script.get("scene_plan", [])
+        if scenes:
+            slot = duration / len(scenes)
+            for number, scene in enumerate(scenes):
+                overlay = str(scene.get("text_overlay", "")).strip()
+                if not overlay:
+                    continue
+                for line_number, line in enumerate(textwrap.wrap(overlay, width=20)[:3]):
+                    filters.append(drawtext(
+                        text_file(text_dir, f"scene_{number}_{line_number}", line),
+                        accent, 76, str(760 + line_number * 96),
+                        enable=f"between(t,{number * slot:.2f},{(number + 1) * slot:.2f})",
+                    ))
+
+        tagline = brand.get("tagline", "")
+        if tagline:
+            filters.append(drawtext(
+                text_file(text_dir, "tagline", tagline), secondary, 40, "h-180"
+            ))
+
+        filters.append(
+            # libass measures these styles on a 384x288 canvas, scaled to the video.
             f"subtitles='{subtitle_path}':"
-            f"force_style='FontName=DejaVu Sans,"
-            f"FontSize=18,PrimaryColour=&H00FFFFFF,"
-            f"OutlineColour=&H00101820,BorderStyle=1,"
-            f"Outline=3,Shadow=1,Alignment=5,"
-            f"MarginV=260'"
+            f"force_style='FontName=DejaVu Sans,Bold=1,"
+            f"FontSize=11,PrimaryColour=&H00FFFFFF,"
+            f"OutlineColour=&H00000000,BorderStyle=1,"
+            f"Outline=1.5,Shadow=1,Alignment=2,"
+            f"MarginL=20,MarginR=20,MarginV=75'"
         )
+        video_filter = ",".join(filters)
 
         command = [
             "ffmpeg",
@@ -116,7 +160,7 @@ def main():
             "-f", "lavfi",
             "-i", f"color=c={background}:s={width}x{height}:r={fps}:d={duration}",
             "-i", str(audio_file),
-            "-vf", drawtext,
+            "-vf", video_filter,
             "-map", "0:v:0",
             "-map", "1:a:0",
             "-c:v", "libx264",
