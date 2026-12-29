@@ -1,0 +1,35 @@
+name: Iron Built - Tests
+
+# Runs on every pull request and push to main. Uses sample data, so it needs
+# no secrets and uses no YouTube API quota.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests (full pipeline on sample data)
+        run: pytest -v
