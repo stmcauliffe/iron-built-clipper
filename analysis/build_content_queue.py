@@ -1,10 +1,12 @@
 
 import json
+import os
 from pathlib import Path
 
 RANKED_FILE = Path("data/ranked_trends.json")
 TRENDING_FILE = Path("data/trending.json")
 OUTPUT_FILE = Path("data/content_queue.json")
+MAX_VIDEOS = int(os.environ.get("MAX_VIDEOS", "5") or 5)
 
 def load_videos():
     source = RANKED_FILE if RANKED_FILE.exists() else TRENDING_FILE
@@ -66,7 +68,7 @@ def build_queue(videos):
 
         queue.append(item)
 
-        if len(queue) == 5:
+        if len(queue) >= MAX_VIDEOS:
             break
 
     return queue
