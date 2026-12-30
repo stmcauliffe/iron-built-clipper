@@ -7,8 +7,21 @@ INPUT_FILE = Path("data/content_queue.json")
 OUTPUT_FILE = Path("data/video_scripts.json")
 
 def clean_title(title):
-    title = re.sub(r"\s+", " ", str(title))
-    return title.strip(" -|")
+    """Make a source title safe and readable for narration and on-screen text.
+
+    Removes #hashtags, @handles, emojis/symbols and separator clutter that
+    trending titles are full of (and that the video font cannot draw).
+    """
+    title = str(title)
+    title = re.sub(r"[#@]\S+", " ", title)            # hashtags and handles
+    title = re.sub(r"[^\w\s'.,!?&:-]", " ", title)     # emojis, symbols, slashes
+    title = re.sub(r"[_]+", " ", title)
+    title = re.sub(r"\s*([!?.,])\1+", r"\1", title)    # "!!!" -> "!"
+    title = re.sub(r"\s+", " ", title).strip(" -|:,.")
+    if len(title) > 70:
+        title = title[:70].rsplit(" ", 1)[0].rstrip(" -|:,.")
+    return title or "An inspirational story"
+
 
 def generate_script(item):
     title = clean_title(item.get("source_title", "An inspirational story"))
@@ -50,6 +63,12 @@ def generate_script(item):
         "source_reference": item.get("source_url", ""),
         "rights_status": "UNVERIFIED",
         "uses_original_narration": True,
+        "uses_third_party_footage": False,
+        "description": (
+            "A short story about persistence and pushing through adversity. "
+            "Follow Iron Built for more. #motivation #mindset #shorts"
+        ),
+        "tags": ["motivation", "never give up", "mindset", "iron built", "shorts"],
         "ready_for_production": False
     }
 

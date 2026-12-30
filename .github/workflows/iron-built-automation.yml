@@ -1,40 +1,65 @@
-
 name: Iron Built - Automated Production
 
 on:
   workflow_dispatch:
+    inputs:
+      sample_mode:
+        description: "Use built-in sample data instead of the YouTube API (for testing)"
+        type: boolean
+        default: false
   schedule:
+    # 11:30 UTC = 5:30 AM Central (standard time)
     - cron: "30 11 * * *"
 
 permissions:
   contents: read
 
+concurrency:
+  group: iron-built-production
+  cancel-in-progress: false
+
+env:
+  PIPER_VOICE: en_US-ryan-medium
+  PIPER_MODEL: models/piper/en_US-ryan-medium.onnx
+  IRON_BUILT_SAMPLE: ${{ inputs.sample_mode && '1' || '0' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
+          cache: pip
 
       - name: Install production tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          pip install -r requirements.txt
 
-      - name: Diagnose repository structure
+      - name: Cache Piper voice
+        uses: actions/cache@v4
+        with:
+          path: models/piper
+          key: piper-${{ env.PIPER_VOICE }}
+
+      - name: Download free Piper voice (falls back to espeak-ng if this fails)
+        continue-on-error: true
         run: |
-          echo "Repository root:"
-          pwd
-          ls -la
-          echo "Python files:"
-          find . -name "*.py" -type f
+          if [ ! -f "$PIPER_MODEL" ]; then
+            mkdir -p models/piper
+            base="https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium"
+            curl -fsSL -o "$PIPER_MODEL" "$base/$PIPER_VOICE.onnx"
+            curl -fsSL -o "$PIPER_MODEL.json" "$base/$PIPER_VOICE.onnx.json"
+          fi
+          ls -la models/piper
 
       - name: Discover trending content
         env:
@@ -63,16 +88,22 @@ jobs:
         run: python production/render_video.py
 
       - name: Run quality checks
+        run: python production/quality_check.py
+
+      - name: Publish to YouTube (only if enabled)
+        if: ${{ !inputs.sample_mode }}
+        env:
+          AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
+          YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY }}
+          MAX_UPLOADS: ${{ vars.MAX_UPLOADS }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: python publishing/upload_youtube.py
+
+      - name: Write run summary
         if: always()
-        run: |
-          if [ -f data/video_scripts.json ] && \
-             [ -f data/audio_manifest.json ] && \
-             [ -f data/caption_manifest.json ] && \
-             [ -f data/brand_config.json ]; then
-            python production/quality_check.py
-          else
-            echo "Quality check skipped: required files missing."
-          fi
+        run: python production/summary.py >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload production results
         uses: actions/upload-artifact@v4

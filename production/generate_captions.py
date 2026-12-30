@@ -10,12 +10,18 @@ OUTPUT_DIR = Path("output/captions")
 MANIFEST_FILE = Path("data/caption_manifest.json")
 
 
-def split_into_captions(text, max_words=7):
-    words = re.findall(r"\S+", text)
-    return [
-        " ".join(words[i:i + max_words])
-        for i in range(0, len(words), max_words)
-    ]
+def split_into_captions(text, max_words=6):
+    """Split narration into short captions without crossing sentences."""
+    captions = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        words = re.findall(r"\S+", sentence)
+        if not words:
+            continue
+        chunks = max(1, -(-len(words) // max_words))  # ceiling division
+        size = -(-len(words) // chunks)  # balance chunk lengths
+        for i in range(0, len(words), size):
+            captions.append(" ".join(words[i:i + size]))
+    return captions
 
 
 def get_audio_duration(audio_file):
@@ -36,25 +42,31 @@ def timestamp(seconds):
 def create_srt(script, index, duration):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    narration = " ".join(script.get("narration", []))
+    parts = list(script.get("narration", []))
+    if script.get("closing_call_to_action"):
+        parts.append(script["closing_call_to_action"])
+    narration = " ".join(str(p).strip() for p in parts if str(p).strip())
     captions = split_into_captions(narration)
 
     if not captions:
         return None
 
-    interval = duration / len(captions)
+    # Time each caption by its share of characters, which tracks speech
+    # length far better than giving every caption the same duration.
+    weights = [len(caption) + 4 for caption in captions]
+    total = sum(weights)
     lines = []
+    start = 0.0
 
-    for number, caption in enumerate(captions, start=1):
-        start = (number - 1) * interval
-        end = min(number * interval, duration)
-
+    for number, (caption, weight) in enumerate(zip(captions, weights), start=1):
+        end = min(start + duration * weight / total, duration)
         lines.extend([
             str(number),
             f"{timestamp(start)} --> {timestamp(end)}",
             caption,
             ""
         ])
+        start = end
 
     output_file = OUTPUT_DIR / f"iron_built_{index}.srt"
     output_file.write_text("\n".join(lines), encoding="utf-8")

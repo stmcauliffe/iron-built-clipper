@@ -9,6 +9,7 @@ CAPTIONS = Path("data/caption_manifest.json")
 BRAND = Path("data/brand_config.json")
 OUTPUT = Path("output/videos")
 REPORT = Path("data/review_manifest.json")
+MAX_SHORTS_SECONDS = 180  # YouTube Shorts limit
 
 
 def main():
@@ -49,14 +50,22 @@ def main():
             "original_narration": script.get(
                 "uses_original_narration", False
             ),
-            "rights_verified": script.get(
-                "rights_status"
-            ) == "VERIFIED"
+            # Videos are built only from original narration, text and
+            # graphics. If third-party footage is ever added, its rights
+            # must be VERIFIED before the video can pass.
+            "rights_cleared": (
+                not script.get("uses_third_party_footage", False)
+                or script.get("rights_status") == "VERIFIED"
+            ),
+            "shorts_length_ok": 0 < float(
+                audio_item.get("duration_seconds", 0) or 0
+            ) <= MAX_SHORTS_SECONDS,
         }
 
         results.append({
             "script_number": index,
             "title": script.get("title", f"Iron Built Video {index}"),
+            "video_file": str(video),
             "checks": checks,
             "production_status": (
                 "READY_FOR_REVIEW"
